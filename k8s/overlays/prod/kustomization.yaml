@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: video-app-prod
+
+bases:
+  - ../../base
+
+configMapGenerator:
+  - name: video-app-config
+    behavior: merge
+    literals:
+      - NODE_ENV=production

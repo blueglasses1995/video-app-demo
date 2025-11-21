@@ -1,0 +1,33 @@
+{
+  "name": "video-streaming-app",
+  "version": "1.0.0",
+  "description": "Instagram-like video streaming application with TypeScript, EKS, and Terraform",
+  "private": true,
+  "workspaces": [
+    "services/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces",
+    "test": "npm run test --workspaces",
+    "dev": "npm run dev --workspaces --parallel",
+    "lint": "eslint . --ext .ts",
+    "format": "prettier --write \"**/*.{ts,json,md}\"",
+    "terraform:init": "cd terraform/environments/dev && terraform init",
+    "terraform:plan": "cd terraform/environments/dev && terraform plan",
+    "terraform:apply": "cd terraform/environments/dev && terraform apply",
+    "k8s:apply:dev": "kubectl apply -k k8s/overlays/dev",
+    "k8s:apply:prod": "kubectl apply -k k8s/overlays/prod"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "@typescript-eslint/eslint-plugin": "^6.13.0",
+    "@typescript-eslint/parser": "^6.13.0",
+    "eslint": "^8.54.0",
+    "prettier": "^3.1.0",
+    "typescript": "^5.3.0"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  }
+}

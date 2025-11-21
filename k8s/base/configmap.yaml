@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: video-app-config
+data:
+  NODE_ENV: "production"
+  LOG_LEVEL: "info"
+  AWS_REGION: "us-east-1"
+
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: video-app-secrets
+type: Opaque
+stringData:
+  DATABASE_URL: "postgresql://dbadmin:CHANGEME@rds-endpoint:5432/videoapp?schema=public"
+  REDIS_URL: "redis://redis-endpoint:6379"
+  JWT_SECRET: "your-secret-key-change-in-production"
+  S3_VIDEOS_BUCKET: "video-app-videos-prod"
+  S3_THUMBNAILS_BUCKET: "video-app-thumbnails-prod"
+  SQS_VIDEO_PROCESSING_QUEUE_URL: "https://sqs.us-east-1.amazonaws.com/ACCOUNT/video-app-prod-video-processing"

@@ -1,0 +1,143 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: video-app-postgres
+    environment:
+      POSTGRES_USER: dbadmin
+      POSTGRES_PASSWORD: dbpassword
+      POSTGRES_DB: videoapp
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dbadmin"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: video-app-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # User Service
+  user-service:
+    build:
+      context: ./services/user-service
+      dockerfile: Dockerfile
+    container_name: video-app-user-service
+    ports:
+      - "3001:3001"
+    environment:
+      PORT: 3001
+      NODE_ENV: development
+      DATABASE_URL: postgresql://dbadmin:dbpassword@postgres:5432/videoapp?schema=public
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: your-secret-key-change-in-production
+      LOG_LEVEL: info
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Video Service
+  video-service:
+    build:
+      context: ./services/video-service
+      dockerfile: Dockerfile
+    container_name: video-app-video-service
+    ports:
+      - "3002:3002"
+    environment:
+      PORT: 3002
+      NODE_ENV: development
+      DATABASE_URL: postgresql://dbadmin:dbpassword@postgres:5432/videoapp?schema=public
+      AWS_REGION: us-east-1
+      S3_VIDEOS_BUCKET: video-app-videos-dev
+      S3_THUMBNAILS_BUCKET: video-app-thumbnails-dev
+      SQS_VIDEO_PROCESSING_QUEUE_URL: ${SQS_VIDEO_PROCESSING_QUEUE_URL}
+      JWT_SECRET: your-secret-key-change-in-production
+      LOG_LEVEL: info
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Video Worker
+  video-worker:
+    build:
+      context: ./services/video-worker
+      dockerfile: Dockerfile
+    container_name: video-app-video-worker
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://dbadmin:dbpassword@postgres:5432/videoapp?schema=public
+      AWS_REGION: us-east-1
+      S3_VIDEOS_BUCKET: video-app-videos-dev
+      S3_THUMBNAILS_BUCKET: video-app-thumbnails-dev
+      SQS_VIDEO_PROCESSING_QUEUE_URL: ${SQS_VIDEO_PROCESSING_QUEUE_URL}
+      LOG_LEVEL: info
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Feed Service
+  feed-service:
+    build:
+      context: ./services/feed-service
+      dockerfile: Dockerfile
+    container_name: video-app-feed-service
+    ports:
+      - "3003:3003"
+    environment:
+      PORT: 3003
+      NODE_ENV: development
+      DATABASE_URL: postgresql://dbadmin:dbpassword@postgres:5432/videoapp?schema=public
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: your-secret-key-change-in-production
+      LOG_LEVEL: info
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Like/Comment Service
+  like-comment-service:
+    build:
+      context: ./services/like-comment-service
+      dockerfile: Dockerfile
+    container_name: video-app-like-comment-service
+    ports:
+      - "3004:3004"
+    environment:
+      PORT: 3004
+      NODE_ENV: development
+      DATABASE_URL: postgresql://dbadmin:dbpassword@postgres:5432/videoapp?schema=public
+      JWT_SECRET: your-secret-key-change-in-production
+      LOG_LEVEL: info
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:

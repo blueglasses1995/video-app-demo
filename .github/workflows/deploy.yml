@@ -1,0 +1,130 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+env:
+  AWS_REGION: us-east-1
+  ECR_REGISTRY: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ secrets.AWS_REGION }}.amazonaws.com
+  EKS_CLUSTER_NAME: video-app-prod
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        service:
+          - user-service
+          - video-service
+          - video-worker
+          - feed-service
+          - like-comment-service
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build, tag, and push image to Amazon ECR
+        working-directory: ./services/${{ matrix.service }}
+        env:
+          ECR_REPOSITORY: video-app-${{ matrix.service }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG .
+          docker tag $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG $ECR_REGISTRY/$ECR_REPOSITORY:latest
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
+
+  deploy-to-eks:
+    runs-on: ubuntu-latest
+    needs: build-and-push
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Update kubeconfig
+        run: |
+          aws eks update-kubeconfig --name ${{ env.EKS_CLUSTER_NAME }} --region ${{ env.AWS_REGION }}
+
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v3
+
+      - name: Deploy to EKS
+        run: |
+          kubectl apply -k k8s/overlays/prod
+
+      - name: Update deployment images
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          kubectl set image deployment/user-service \
+            user-service=${{ env.ECR_REGISTRY }}/video-app-user-service:$IMAGE_TAG \
+            -n video-app-prod
+
+          kubectl set image deployment/video-service \
+            video-service=${{ env.ECR_REGISTRY }}/video-app-video-service:$IMAGE_TAG \
+            -n video-app-prod
+
+          kubectl set image deployment/video-worker \
+            video-worker=${{ env.ECR_REGISTRY }}/video-app-video-worker:$IMAGE_TAG \
+            -n video-app-prod
+
+          kubectl set image deployment/feed-service \
+            feed-service=${{ env.ECR_REGISTRY }}/video-app-feed-service:$IMAGE_TAG \
+            -n video-app-prod
+
+          kubectl set image deployment/like-comment-service \
+            like-comment-service=${{ env.ECR_REGISTRY }}/video-app-like-comment-service:$IMAGE_TAG \
+            -n video-app-prod
+
+      - name: Wait for rollout
+        run: |
+          kubectl rollout status deployment/user-service -n video-app-prod
+          kubectl rollout status deployment/video-service -n video-app-prod
+          kubectl rollout status deployment/video-worker -n video-app-prod
+          kubectl rollout status deployment/feed-service -n video-app-prod
+          kubectl rollout status deployment/like-comment-service -n video-app-prod
+
+  run-migrations:
+    runs-on: ubuntu-latest
+    needs: build-and-push
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        working-directory: ./shared/prisma
+        run: npm ci
+
+      - name: Run Prisma migrations
+        working-directory: ./shared/prisma
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npx prisma migrate deploy

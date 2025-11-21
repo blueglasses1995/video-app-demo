@@ -1,0 +1,7 @@
+# AWS Configuration
+aws_region  = "us-east-1"
+environment = "dev"
+
+# Database Configuration
+# IMPORTANT: Set this as an environment variable or use a secrets manager
+# db_password = "your-secure-password-here"

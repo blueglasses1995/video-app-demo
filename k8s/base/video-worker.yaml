@@ -1,0 +1,89 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: video-worker
+  labels:
+    app: video-worker
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: video-worker
+  template:
+    metadata:
+      labels:
+        app: video-worker
+    spec:
+      serviceAccountName: video-app-sa
+      containers:
+      - name: video-worker
+        image: your-registry/video-app-video-worker:latest
+        env:
+        - name: NODE_ENV
+          valueFrom:
+            configMapKeyRef:
+              name: video-app-config
+              key: NODE_ENV
+        - name: LOG_LEVEL
+          valueFrom:
+            configMapKeyRef:
+              name: video-app-config
+              key: LOG_LEVEL
+        - name: AWS_REGION
+          valueFrom:
+            configMapKeyRef:
+              name: video-app-config
+              key: AWS_REGION
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: video-app-secrets
+              key: DATABASE_URL
+        - name: S3_VIDEOS_BUCKET
+          valueFrom:
+            secretKeyRef:
+              name: video-app-secrets
+              key: S3_VIDEOS_BUCKET
+        - name: S3_THUMBNAILS_BUCKET
+          valueFrom:
+            secretKeyRef:
+              name: video-app-secrets
+              key: S3_THUMBNAILS_BUCKET
+        - name: SQS_VIDEO_PROCESSING_QUEUE_URL
+          valueFrom:
+            secretKeyRef:
+              name: video-app-secrets
+              key: SQS_VIDEO_PROCESSING_QUEUE_URL
+        resources:
+          requests:
+            cpu: 1000m
+            memory: 2Gi
+          limits:
+            cpu: 2000m
+            memory: 4Gi
+
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: video-worker-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: video-worker
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 75
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 80
